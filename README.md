@@ -54,7 +54,10 @@ python ensemble_variance.py         # 6. 단일 트리 vs Random Forest 분산 �
 python tradeoff_analysis.py         # 7. 예측 속도, 오류 비용별 임계값 (1, 3, 4 결과 필요)
 python learning_curve_analysis.py   # 8. 보너스: Learning Curve (4 결과 필요)
 
-# 단위 테스트 (데이터 누수 방지, 결측치 처리, 규칙 개수 등)
+# Pipeline fit / predict 동작 확인 (실제 데이터, 6개 Pipeline) → reports/pipeline_check.txt
+python verify_pipeline.py
+
+# 단위 테스트 10개 (데이터 누수 방지, 결측치 처리, 모든 Pipeline fit/predict, 규칙 개수 등)
 python -m unittest discover tests -v
 ```
 
@@ -72,6 +75,8 @@ python -m unittest discover tests -v
 | `tradeoff_analysis.py` | `figures/threshold_cost.png`, `reports/tradeoff_metrics.json` |
 | `learning_curve_analysis.py` | `figures/learning_curve.png`, `reports/learning_curve.json` |
 | `run_all.py` | 위 전부 (터미널 출력은 `reports/run_all_log.txt`에 저장해 둠) |
+| `verify_pipeline.py` | `reports/pipeline_check.txt` (6개 Pipeline의 fit / predict 검사 결과) |
+| `python -m unittest discover tests -v` | 터미널 출력 (실행 결과는 `reports/unittest_log.txt`에 저장해 둠) |
 
 ## 재현성 (Seed)
 
@@ -106,8 +111,9 @@ A5-1/
 ├── tradeoff_analysis.py        # 예측 속도, 오류 비용 기반 임계값
 ├── learning_curve_analysis.py  # 보너스: Learning Curve
 ├── run_all.py                  # 전체 실행
+├── verify_pipeline.py          # 모든 Pipeline의 fit / predict 동작 확인
 ├── plot_style.py               # 그래프 한글 폰트 설정
-├── tests/test_pipeline.py      # 단위 테스트
+├── tests/test_pipeline.py      # 단위 테스트 10개
 ├── figures/                    # 생성된 그래프
 └── reports/                    # 성능 수치(JSON), 비교표, 실행 로그
 ```
@@ -149,6 +155,49 @@ ColumnTransformer
 4. **Test Set은 마지막에 한 번만 봅니다.** 베이스라인 규칙은 Train 분포를 보고 정했고, alpha는 CV RMSE로, Random Forest 파라미터는 CV F1로 골랐습니다.
 
 > 생성된 데이터에는 결측치와 범주형 변수가 없습니다. 하지만 실제 서비스 데이터에는 결측치가 생기므로 대치(Imputation) 단계를 그대로 두었고, 범주형 처리를 보여주기 위해 Custom Transformer에서 연령대·소득 구간을 범주형 변수로 만들었습니다. 결측치가 있는 데이터도 처리되는지는 단위 테스트로 확인했습니다.
+
+### 실행 검증: Pipeline이 실제로 fit / predict 되는가
+
+설계만이 아니라 **실제 데이터로 동작하는지**를 두 가지로 확인하고, 실행 결과를 `reports/`에 저장해 두었습니다.
+
+**1) `verify_pipeline.py`: 실제 데이터(Train 8,000명 → Test 2,000명)로 6개 Pipeline 검사** → [`reports/pipeline_check.txt`](reports/pipeline_check.txt)
+
+회귀 2개(Ridge, Lasso)와 분류 4개(로지스틱 회귀 처리 없음 / class_weight / SMOTE, Random Forest)를 각각 Train으로 `fit`하고 Test로 `predict` / `predict_proba`를 호출한 뒤, 예측 개수, NaN 여부, 확률 범위, 그리고 **학습된 StandardScaler의 평균이 Train 평균과 같고 Test 평균과는 다른지**(누수 없음)를 확인합니다. 아래는 그 출력 일부입니다.
+
+```
+=== Pipeline fit / predict 동작 확인 (seed=42) ===
+Train 8,000명 (연체 961명) / Test 2,000명
+
+[OK] 분류 · 로지스틱 회귀 (class_weight)
+    fit + predict 0.02초 | Train 8,000명 → Test 예측 2,000개 | 전처리 후 피처 18개
+    연체 확률(점수) 앞 3명: [0.5035, 0.0799, 0.1549]
+    ✔ 예측 개수 = Test 크기
+    ✔ 예측에 NaN 없음
+    ✔ 스케일러 평균 = Train 평균
+    ✔ 스케일러 평균 ≠ Test 평균
+    ✔ predict 값이 0/1
+    ✔ predict_proba 0~1
+
+(나머지 5개 Pipeline도 모든 검사 통과: 회귀는 4가지, 분류는 6가지. 전체 출력은 reports/pipeline_check.txt)
+[OK] 회귀 · Ridge (alpha=1)
+[OK] 회귀 · Lasso (alpha=0.1)
+[OK] 분류 · 로지스틱 회귀 (처리 없음)
+[OK] 분류 · 로지스틱 회귀 (SMOTE, imblearn Pipeline)
+[OK] 분류 · Random Forest (GridSearchCV 최적 파라미터)
+
+결과: 6개 Pipeline 중 모두 통과
+```
+
+**2) 단위 테스트 10개** → [`reports/unittest_log.txt`](reports/unittest_log.txt)
+
+`test_every_pipeline_fits_and_predicts`가 프로젝트의 모든 Pipeline(회귀 2개 + 분류 4개)을 fit / predict 하고, `test_scaler_is_fit_on_train_only`가 Test 분포를 일부러 크게 바꿔도 스케일러 통계가 Train 값 그대로인지 확인합니다.
+
+```
+----------------------------------------------------------------------
+Ran 10 tests in 0.136s
+
+OK
+```
 
 ## 1. 규칙 기반 베이스라인
 
