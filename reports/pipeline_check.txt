@@ -1,0 +1,60 @@
+=== Pipeline fit / predict 동작 확인 (seed=42) ===
+Train 8,000명 (연체 961명) / Test 2,000명
+
+[OK] 회귀 · Ridge (alpha=1)
+    fit + predict 0.01초 | Train 8,000명 → Test 예측 2,000개 | 전처리 후 피처 11개
+    신용 점수 예측 앞 3명: [321.3, 365.4, 349.8]
+    ✔ 예측 개수 = Test 크기
+    ✔ 예측에 NaN 없음
+    ✔ 스케일러 평균 = Train 평균
+    ✔ 스케일러 평균 ≠ Test 평균
+
+[OK] 회귀 · Lasso (alpha=0.1)
+    fit + predict 0.01초 | Train 8,000명 → Test 예측 2,000개 | 전처리 후 피처 11개
+    신용 점수 예측 앞 3명: [322.2, 365.6, 350.0]
+    ✔ 예측 개수 = Test 크기
+    ✔ 예측에 NaN 없음
+    ✔ 스케일러 평균 = Train 평균
+    ✔ 스케일러 평균 ≠ Test 평균
+
+[OK] 분류 · 로지스틱 회귀 (처리 없음)
+    fit + predict 0.02초 | Train 8,000명 → Test 예측 2,000개 | 전처리 후 피처 18개
+    연체 확률(점수) 앞 3명: [0.1278, 0.0205, 0.0424]
+    ✔ 예측 개수 = Test 크기
+    ✔ 예측에 NaN 없음
+    ✔ 스케일러 평균 = Train 평균
+    ✔ 스케일러 평균 ≠ Test 평균
+    ✔ predict 값이 0/1
+    ✔ predict_proba 0~1
+
+[OK] 분류 · 로지스틱 회귀 (class_weight)
+    fit + predict 0.02초 | Train 8,000명 → Test 예측 2,000개 | 전처리 후 피처 18개
+    연체 확률(점수) 앞 3명: [0.5035, 0.0799, 0.1549]
+    ✔ 예측 개수 = Test 크기
+    ✔ 예측에 NaN 없음
+    ✔ 스케일러 평균 = Train 평균
+    ✔ 스케일러 평균 ≠ Test 평균
+    ✔ predict 값이 0/1
+    ✔ predict_proba 0~1
+
+[OK] 분류 · 로지스틱 회귀 (SMOTE, imblearn Pipeline)
+    fit + predict 0.04초 | Train 8,000명 → Test 예측 2,000개 | 전처리 후 피처 18개
+    연체 확률(점수) 앞 3명: [0.4563, 0.0505, 0.1433]
+    ✔ 예측 개수 = Test 크기
+    ✔ 예측에 NaN 없음
+    ✔ 스케일러 평균 = Train 평균
+    ✔ 스케일러 평균 ≠ Test 평균
+    ✔ predict 값이 0/1
+    ✔ predict_proba 0~1
+
+[OK] 분류 · Random Forest (GridSearchCV 최적 파라미터)
+    fit + predict 0.20초 | Train 8,000명 → Test 예측 2,000개 | 전처리 후 피처 18개
+    연체 확률(점수) 앞 3명: [0.215, 0.025, 0.025]
+    ✔ 예측 개수 = Test 크기
+    ✔ 예측에 NaN 없음
+    ✔ 스케일러 평균 = Train 평균
+    ✔ 스케일러 평균 ≠ Test 평균
+    ✔ predict 값이 0/1
+    ✔ predict_proba 0~1
+
+결과: 6개 Pipeline 중 모두 통과
