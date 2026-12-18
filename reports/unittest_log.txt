@@ -1,0 +1,17 @@
+$ python -m unittest discover tests -v
+test_at_least_five_rules (test_pipeline.TestBaseline.test_at_least_five_rules) ... ok
+test_rules (test_pipeline.TestBaseline.test_rules) ... ok
+test_income_bins_learned_from_fit_data (test_pipeline.TestNoLeakage.test_income_bins_learned_from_fit_data) ... ok
+test_scaler_is_fit_on_train_only (test_pipeline.TestNoLeakage.test_scaler_is_fit_on_train_only) ... ok
+test_targets_are_not_features (test_pipeline.TestNoLeakage.test_targets_are_not_features) ... ok
+test_custom_transformer_works_with_clone (test_pipeline.TestPreprocessing.test_custom_transformer_works_with_clone) ... ok
+test_every_pipeline_fits_and_predicts (test_pipeline.TestPreprocessing.test_every_pipeline_fits_and_predicts)
+프로젝트의 모든 Pipeline이 Train으로 fit, 처음 보는 데이터로 predict 되는지 확인. ... ok
+test_imputes_missing_values (test_pipeline.TestPreprocessing.test_imputes_missing_values) ... ok
+test_smote_pipeline_predicts_probabilities (test_pipeline.TestPreprocessing.test_smote_pipeline_predicts_probabilities) ... ok
+test_unknown_category_does_not_crash (test_pipeline.TestPreprocessing.test_unknown_category_does_not_crash) ... ok
+
+----------------------------------------------------------------------
+Ran 10 tests in 0.136s
+
+OK

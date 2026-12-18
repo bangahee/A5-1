@@ -15,7 +15,7 @@ from sklearn.base import clone
 
 from baseline import RULE_DESCRIPTIONS, rule_based_predict, triggered_rules
 from pipeline.config import FEATURES
-from pipeline.models import build_logreg
+from pipeline.models import build_logreg, build_random_forest, build_regressor
 from pipeline.preprocessing import FinanceFeatureEngineer, build_preprocessor
 
 
@@ -77,6 +77,27 @@ class TestPreprocessing(unittest.TestCase):
         X, y = fake_data()
         proba = build_logreg("smote").fit(X, y).predict_proba(X)[:, 1]
         self.assertTrue(((proba >= 0) & (proba <= 1)).all())
+
+    def test_every_pipeline_fits_and_predicts(self):
+        """프로젝트의 모든 Pipeline이 Train으로 fit, 처음 보는 데이터로 predict 되는지 확인."""
+        X, y = fake_data()
+        X_train, y_train, X_test = X.iloc[:300], y.iloc[:300], X.iloc[300:]
+        regressors = {f"{kind}": build_regressor(kind, 1.0) for kind in ("ridge", "lasso")}
+        classifiers = {f"logreg_{k}": build_logreg(k) for k in ("none", "balanced", "smote")}
+        classifiers["random_forest"] = build_random_forest(n_estimators=20)
+        for name, model in regressors.items():
+            with self.subTest(name):
+                pred = model.fit(X_train, X_train["annual_income"] / 10).predict(X_test)
+                self.assertEqual(len(pred), len(X_test))
+                self.assertFalse(np.isnan(pred).any())
+        for name, model in classifiers.items():
+            with self.subTest(name):
+                model.fit(X_train, y_train)
+                pred = model.predict(X_test)
+                proba = model.predict_proba(X_test)[:, 1]
+                self.assertEqual(len(pred), len(X_test))
+                self.assertTrue(set(np.unique(pred)) <= {0, 1})
+                self.assertTrue(((proba >= 0) & (proba <= 1)).all())
 
 
 class TestBaseline(unittest.TestCase):
