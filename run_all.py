@@ -9,7 +9,9 @@ run_all.py
     3. train_classification.py     로지스틱 회귀 (불균형 처리 비교)
     4. train_ensemble.py           Random Forest + GridSearchCV
     5. compare_models.py           베이스라인 vs ML 비교표, ROC, 대출 정책
-    6. learning_curve_analysis.py  (보너스) Learning Curve
+    6. ensemble_variance.py        단일 트리 vs Random Forest 분산 비교
+    7. tradeoff_analysis.py        예측 속도, 오류 비용에 따른 임계값
+    8. learning_curve_analysis.py  (보너스) Learning Curve
 
 사용법:
     python data_gen.py      # 최초 1회: finance_data.csv 생성
@@ -22,10 +24,12 @@ import time
 
 import baseline
 import compare_models
+import ensemble_variance
 import learning_curve_analysis
 import train_classification
 import train_ensemble
 import train_regression
+import tradeoff_analysis
 from pipeline.config import RANDOM_STATE
 
 STEPS = [
@@ -34,6 +38,8 @@ STEPS = [
     ("연체 분류 (로지스틱 회귀)", train_classification),
     ("앙상블 (Random Forest)", train_ensemble),
     ("베이스라인 vs ML 비교", compare_models),
+    ("앙상블 분산 비교", ensemble_variance),
+    ("속도·오류 비용 트레이드오프", tradeoff_analysis),
 ]
 
 
