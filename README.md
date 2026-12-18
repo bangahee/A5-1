@@ -21,6 +21,7 @@
 | 앙상블 (`train_ensemble.py`) | Random Forest + GridSearchCV (조합 100개 이하) | ✅ 27개 조합, F1 **0.6703** (베이스라인 대비 **+48.1%**) |
 | (권장) 특징 중요도 | 그래프 + 해석 3줄 | ✅ `figures/feature_importance.png`, [해석](#특징-중요도-해석-3줄-요약) |
 | 보너스 | Custom Transformer, 모듈화, Learning Curve | ✅ 3개 모두 |
+| 추가 분석 | 앙상블 분산 감소, 예측 속도, 오류 비용 기반 임계값 | ✅ `ensemble_variance.py`, `tradeoff_analysis.py` |
 
 ## 설치 방법
 
@@ -49,7 +50,9 @@ python train_regression.py          # 2. Ridge / Lasso 신용 점수 회귀
 python train_classification.py      # 3. 로지스틱 회귀 (불균형 처리 비교)
 python train_ensemble.py            # 4. Random Forest + GridSearchCV
 python compare_models.py            # 5. 베이스라인 vs ML 비교표, ROC, 대출 정책 (1, 3, 4 결과 필요)
-python learning_curve_analysis.py   # 6. 보너스: Learning Curve (4 결과 필요)
+python ensemble_variance.py         # 6. 단일 트리 vs Random Forest 분산 비교 (4 결과 필요)
+python tradeoff_analysis.py         # 7. 예측 속도, 오류 비용별 임계값 (1, 3, 4 결과 필요)
+python learning_curve_analysis.py   # 8. 보너스: Learning Curve (4 결과 필요)
 
 # 단위 테스트 (데이터 누수 방지, 결측치 처리, 규칙 개수 등)
 python -m unittest discover tests -v
@@ -65,6 +68,8 @@ python -m unittest discover tests -v
 | `train_classification.py` | `figures/confusion_matrix_logreg.png`, `figures/roc_curve_logreg.png`, `reports/classification_metrics.json` |
 | `train_ensemble.py` | `figures/feature_importance.png`, `figures/confusion_matrix_rf.png`, `reports/ensemble_metrics.json` |
 | `compare_models.py` | `figures/roc_comparison.png`, `reports/comparison.md` |
+| `ensemble_variance.py` | `figures/ensemble_variance.png`, `reports/ensemble_variance.json` |
+| `tradeoff_analysis.py` | `figures/threshold_cost.png`, `reports/tradeoff_metrics.json` |
 | `learning_curve_analysis.py` | `figures/learning_curve.png`, `reports/learning_curve.json` |
 | `run_all.py` | 위 전부 (터미널 출력은 `reports/run_all_log.txt`에 저장해 둠) |
 
@@ -97,6 +102,8 @@ A5-1/
 ├── train_classification.py     # 로지스틱 회귀 (불균형 처리 3가지)
 ├── train_ensemble.py           # Random Forest + GridSearchCV
 ├── compare_models.py           # 베이스라인 vs ML 비교, 대출 정책
+├── ensemble_variance.py        # 단일 트리 vs Random Forest 분산 비교
+├── tradeoff_analysis.py        # 예측 속도, 오류 비용 기반 임계값
 ├── learning_curve_analysis.py  # 보너스: Learning Curve
 ├── run_all.py                  # 전체 실행
 ├── plot_style.py               # 그래프 한글 폰트 설정
@@ -111,7 +118,7 @@ A5-1/
    config ← data ← preprocessing ← models        (pipeline 패키지: 공통 로직)
                                       ↑
    baseline ─┬─ train_regression / train_classification / train_ensemble
-             └──────────────── compare_models ← learning_curve_analysis
+             └──────── compare_models, ensemble_variance, tradeoff_analysis, learning_curve_analysis
                        (각 스크립트는 결과를 reports/*.json 으로 남기고, 다음 단계가 읽음)
 ```
 
@@ -202,6 +209,29 @@ Test Set 2,000명 (연체 240명), 임계값 0.5. 전체 표는 [`reports/compar
 
 ![Random Forest Confusion Matrix](figures/confusion_matrix_rf.png)
 
+### 앙상블이 분산을 줄이는 원리 (`ensemble_variance.py`)
+
+결정 트리 하나는 깊게 자랄수록 학습 데이터의 작은 차이에도 분할 규칙이 크게 바뀝니다. 편향은 작지만 **분산이 큰 모델**입니다. Random Forest는 이런 트리를 여러 개 만들고 세 가지 장치로 분산을 줄입니다.
+
+1. **부트스트랩 샘플링 (Bagging)**: 트리마다 Train 8,000명을 복원 추출한 서로 다른 데이터로 학습합니다.
+2. **무작위 특징 선택**: 노드를 나눌 때마다 전체 변수 중 일부(`max_features="sqrt"`, 약 √p개)만 후보로 씁니다. 가장 강한 변수(소득)가 모든 트리의 첫 분할을 독점하지 못하므로 트리들이 서로 다른 모양이 됩니다.
+3. **평균**: 트리들의 연체 확률을 평균합니다. 분산이 σ²이고 서로의 상관이 ρ인 트리 B개를 평균하면 분산은 `ρσ² + (1−ρ)σ²/B`가 됩니다. 2번이 ρ를 낮추고, 3번이 두 번째 항을 B로 나눕니다.
+
+각 트리의 편향은 그대로이므로 앙상블이 줄이는 것은 주로 **분산**입니다. 같은 설정(`max_depth=None`, `min_samples_leaf=1`, `class_weight="balanced"`)의 단일 트리와 비교했습니다.
+
+**실험 A.** Train을 부트스트랩으로 10번 다시 뽑아 학습하고, 같은 Test 고객 2,000명의 예측이 얼마나 흔들리는지 측정했습니다.
+
+| 모델 | 고객별 연체 확률의 표준편차 (평균) | 10번 중 결정이 바뀐 고객 | Test F1 평균 ± 표준편차 |
+|---|---|---|---|
+| 단일 결정 트리 | 0.1117 | **27.7%** | 0.5109 ± 0.0243 |
+| Random Forest (트리 200개) | **0.0309** (3.6배 감소) | **10.0%** | **0.6504 ± 0.0126** |
+
+단일 트리를 쓰면 같은 고객이 학습 데이터에 따라 승인되기도 하고 거절되기도 하는 경우가 4명 중 1명꼴입니다. 대출 심사처럼 결과를 설명해야 하는 업무에서는 큰 문제입니다. Random Forest는 이 흔들림을 1/3 수준으로 줄였고, 그 결과 F1도 0.51 → 0.65로 올랐습니다.
+
+**실험 B.** 트리 개수를 늘리면 CV F1이 1개 0.537 → 10개 0.638 → 30개 0.654로 오르다가 30개 이후로는 거의 그대로입니다(200개 0.660). 평균으로 줄일 수 있는 분산은 트리 수십 개에서 대부분 사라지고, 남은 오차는 트리 간 상관(ρσ²)과 편향 때문입니다. fold 간 표준편차(약 0.03)는 줄지 않는데, 이것은 모델의 분산이 아니라 **fold마다 평가 데이터가 달라서** 생기는 차이이므로 트리를 늘려도 없어지지 않습니다.
+
+![앙상블 분산 비교](figures/ensemble_variance.png)
+
 ### 특징 중요도 해석 (3줄 요약)
 
 ![특징 중요도](figures/feature_importance.png)
@@ -222,7 +252,7 @@ Test Set 2,000명 (연체 240명), 임계값 0.5. 전체 표는 [`reports/compar
 | 보류 (추가 심사) | 0.3 ~ 0.7 | 271 | 13.6% | 14.4% |
 | 거절 | ≥ 0.7 | 316 | 15.8% | **60.1%** |
 
-고객의 70%를 연체율 0.8%로 자동 승인하고, 애매한 14%만 사람이 다시 심사합니다. 경계값 0.3과 0.7은 예시이며, 실제로는 연체 1건의 손실과 우량 고객을 거절하는 기회비용을 비교하여 정해야 합니다.
+고객의 70%를 연체율 0.8%로 자동 승인하고, 애매한 14%만 사람이 다시 심사합니다. 경계값 0.3과 0.7은 예시입니다. 오류 비용으로 임계값을 정하는 방법은 [5장](#5-실전-적용-트레이드오프-tradeoff_analysispy)에 있습니다.
 
 ## 3. 신용 점수 예측 (회귀)
 
@@ -269,6 +299,49 @@ Test Set 2,000명 (연체 240명), 임계값 0.5. 전체 표는 [`reports/compar
 * **로지스틱 회귀**는 Train과 Validation이 640개부터 거의 붙어 있습니다(간격 0.02 이하). 분산이 작고, 데이터를 더 모아도 성능이 거의 오르지 않습니다. 더 좋아지려면 모델이나 변수가 바뀌어야 하는 **편향이 주된 상태**입니다.
 * **Random Forest**는 Train F1이 0.97로 Validation보다 0.31 높습니다. 학습 데이터를 거의 외우는 **분산(과대적합)이 큰 상태**이며, 데이터가 늘수록 Validation이 0.597 → 0.656으로 꾸준히 올라 간격이 줄어듭니다. 데이터가 더 많으면 Random Forest가 더 좋아질 여지가 있습니다.
 
+## 5. 실전 적용 트레이드오프 (`tradeoff_analysis.py`)
+
+### 예측 성능 vs 예측 속도
+
+시간은 노트북 CPU 기준이고 실행할 때마다 조금씩 달라집니다. 고객 1명 심사는 실시간 API처럼 코어 1개로, 2,000명은 야간 일괄 심사처럼 한 번에 처리한 시간입니다.
+
+| 모델 | F1 | AUC | 학습 시간 | 1명 심사 | 2,000명 심사 | 모델 크기 |
+|---|---|---|---|---|---|---|
+| 규칙 기반 베이스라인 | 0.4526 | 0.8859 | 없음 | **0.004 ms** | 18.5 ms | 코드뿐 |
+| 로지스틱 회귀 (class_weight) | 0.6347 | **0.9491** | **0.015초** | 1.4 ms | **2.0 ms** | **4 KB** |
+| Random Forest (튜닝) | **0.6703** | 0.9397 | 0.17초 (+ 탐색 15초) | 4.6 ms | 23.6 ms | 약 26 MB |
+
+* **Random Forest는 F1이 0.036 높은 대신** 1명 심사가 약 3.3배, 일괄 심사가 약 12배 느리고, 모델 파일이 약 7,200배 큽니다. 트리 200개가 각각 끝까지 자라(`max_depth=None`) 노드가 많기 때문입니다.
+* 그래도 4.6 ms는 대출 신청 화면에서 사람이 느낄 수 없는 시간입니다. 이 서비스에서 속도는 결정적인 차이가 아니고, 더 중요한 것은 **AUC는 로지스틱 회귀가 오히려 높다**는 점과 **설명 가능성**입니다. 로지스틱 회귀는 "소득이 1 표준편차 낮으면 연체 위험이 이만큼 오른다"를 계수로 바로 설명할 수 있어, 거절 사유를 고객에게 알려야 하는 대출 심사에 유리합니다.
+* 규칙 기반은 1명 심사가 가장 빠르지만, 2,000명은 pandas로 한 행씩 처리하여 오히려 느립니다. ML 모델은 행렬 연산으로 한 번에 처리하므로 일괄 심사가 매우 빠릅니다.
+* **선택 기준**: 실시간 심사가 많고 설명이 필요하면 로지스틱 회귀, 야간 일괄 심사로 F1을 조금이라도 더 얻어야 하면 Random Forest가 적합합니다. 속도가 문제라면 `max_depth`를 제한하거나 트리 수를 30개로 줄여도(실험 B) 성능 손실이 거의 없습니다.
+
+### FP vs FN: 어떤 오류가 더 비싼가
+
+| 오류 | 의미 | 은행의 비용 (가정) |
+|---|---|---|
+| **FN** (False Negative) | 연체할 고객을 정상으로 보고 **승인** | 대출 1,000만원 × 회수 실패율 50% ≈ **500만원 손실** |
+| **FP** (False Positive) | 정상 고객을 연체로 보고 **거절** | 받을 수 있었던 순이자 수익 ≈ **100만원**의 기회비용 + 고객 이탈 |
+
+따라서 FN 1건이 FP 1건보다 약 **5배** 비싸다고 보았습니다(k = 5). 이 경우 **Recall(실제 연체자를 찾아낸 비율)을 우선**하되, Precision이 너무 떨어지면 우량 고객을 대량으로 거절하게 되므로 둘을 비용으로 함께 따집니다. 모델 선택에는 임계값과 무관한 **AUC**를, 임계값 선택에는 **기대 비용 = FN × k + FP**를 사용합니다.
+
+임계값은 Test Set을 보지 않고 **Train Set의 5-fold out-of-fold 예측**에서 기대 비용이 최소가 되는 값으로 골랐습니다. 모델은 로지스틱 회귀(class_weight)입니다.
+
+| 비용 비율 k | 고른 임계값 | FN | FP | Recall | Precision | 승인율 | 총비용 (Test) | 임계값 0.5일 때 |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 0.87 | 91 | 72 | 0.621 | 0.674 | 88.9% | **163** | 244 |
+| 3 | 0.63 | 43 | 154 | 0.821 | 0.561 | 82.5% | **283** | 300 |
+| **5 (기본)** | **0.48** | 25 | 224 | 0.896 | 0.490 | 78.0% | **349** | 356 |
+| 10 | 0.41 | 18 | 271 | 0.925 | 0.450 | 75.3% | **451** | 496 |
+| 20 | 0.24 | 7 | 411 | 0.971 | 0.362 | 67.8% | **551** | 776 |
+
+![임계값과 오류 비용](figures/threshold_cost.png)
+
+* **연체 손실이 클수록 임계값을 낮춥니다.** 조금만 위험해 보여도 거절하므로 Recall은 오르고(0.62 → 0.97) 승인율은 내려갑니다(89% → 68%).
+* 모든 비용 비율에서 Train에서 고른 임계값이 기본값 0.5보다 Test 총비용이 낮았습니다. k = 20에서는 비용이 776 → 551로 29% 줄었습니다.
+* k = 1(두 오류의 비용이 같음)인데도 최적 임계값이 0.5가 아니라 0.87인 이유는 `class_weight='balanced'`가 연체 쪽 가중치를 높여 **확률을 전체적으로 부풀렸기** 때문입니다. 이 모델의 0.5는 "연체 확률 50%"가 아닙니다. 확률 자체를 해석에 쓰려면 보정(`CalibratedClassifierCV`)이 필요하고, 의사결정에는 위처럼 비용으로 임계값을 다시 정하는 것이 안전합니다.
+* 비용 비율 k는 은행의 손실 데이터로 정해야 하는 **비즈니스 결정**입니다. 모델은 확률을 줄 뿐이고, 어디서 자를지는 사람이 정합니다. 3단계 정책(승인 / 보류 / 거절)은 이 결정을 두 개의 임계값으로 나눠, 비용이 애매한 구간을 사람의 추가 심사로 넘기는 방법입니다.
+
 ## 과제 목표 정리
 
 | 질문 | 답 (이 프로젝트의 근거) |
@@ -278,6 +351,9 @@ Test Set 2,000명 (연체 240명), 임계값 0.5. 전체 표는 [`reports/compar
 | 회귀와 분류의 지표 차이는? | 회귀: RMSE·MAE·R² (오차 크기) / 분류: Precision·Recall·F1·AUC (판단의 정확성, 불균형에서는 Accuracy 부적합) |
 | L1/L2 규제의 동작 방식은? | L1은 계수를 0으로 만들어 변수 선택 (α=1에서 무의미한 변수 8개 제거), L2는 계수를 고르게 줄임 |
 | 불균형 처리 방법은? | 가중치 조정(class_weight)과 리샘플링(SMOTE) 모두 Recall을 0.55 → 0.86 이상으로 개선 |
+| 앙상블은 왜 안정적인가? | 부트스트랩 + 무작위 특징 선택으로 트리 간 상관을 낮추고 평균으로 분산 감소: 예측 확률 표준편차 0.112 → 0.031, 결정이 바뀌는 고객 27.7% → 10.0% |
+| 성능 vs 속도? | Random Forest는 F1 +0.036 대신 1명 심사 3.3배 느림, 모델 크기 약 26 MB. 4.6 ms는 실서비스에 충분하나, AUC와 설명 가능성은 로지스틱 회귀가 유리 |
+| FP vs FN과 임계값? | 대출에서는 FN(연체자 승인)이 약 5배 비쌈 → Recall 우선, 기대 비용 최소 임계값을 Train CV로 선택 (k = 20에서 비용 29% 감소) |
 
 ## 준수한 제약 사항
 
