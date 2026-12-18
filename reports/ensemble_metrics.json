@@ -23,7 +23,7 @@
     "min_samples_leaf": 1,
     "n_estimators": 200
   },
-  "search_seconds": 15.028839111328125,
+  "search_seconds": 13.425744771957397,
   "metrics": {
     "accuracy": 0.91,
     "precision": 0.5980392156862745,
