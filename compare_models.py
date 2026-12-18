@@ -29,7 +29,8 @@ from pipeline.metrics import load_json
 from pipeline.models import build_logreg, build_random_forest
 from plot_style import use_korean_font
 
-# 승인/보류/거절 기준 (연체 확률). 실제로는 연체 1건의 손실과 거절 1건의 기회비용을 따져 정함
+# 승인/보류/거절 기준 (모델 점수). class_weight='balanced' 모델의 점수는 실제 연체 확률보다 부풀려져 있으므로
+# 0.3은 "연체 확률 30%"가 아님. 실제로는 연체 1건의 손실과 거절 1건의 기회비용을 따져 정함 (tradeoff_analysis.py)
 APPROVE_BELOW = 0.3
 REJECT_FROM = 0.7
 KEYS = ("accuracy", "precision", "recall", "f1", "auc")
@@ -111,7 +112,8 @@ def write_report(table, base, rows, policy_model, policy):
         "|---|---|---|---|---|---|",
     ]
     for name, r in table.iterrows():
-        cells = [f"**{r[k]:.4f}**" if r[k] == table[k].max() else f"{r[k]:.4f}" for k in KEYS]
+        # 소수 넷째 자리에서 같으면 동률로 보고 모두 굵게 표시
+        cells = [f"**{r[k]:.4f}**" if round(r[k], 4) == round(table[k].max(), 4) else f"{r[k]:.4f}" for k in KEYS]
         lines.append(f"| {name} | " + " | ".join(cells) + " |")
     lines += [
         "",
@@ -121,7 +123,7 @@ def write_report(table, base, rows, policy_model, policy):
         "",
         f"## 대출 정책 시뮬레이션 ({policy_model})",
         "",
-        f"연체 확률 < {APPROVE_BELOW} → 승인, {APPROVE_BELOW} ~ {REJECT_FROM} → 보류(추가 심사), "
+        f"모델 점수(class_weight로 부풀려진 연체 확률) < {APPROVE_BELOW} → 승인, {APPROVE_BELOW} ~ {REJECT_FROM} → 보류(추가 심사), "
         f"≥ {REJECT_FROM} → 거절",
         "",
         "| 결정 | 고객 수 | 비율 | 실제 연체 수 | 실제 연체율 |",
