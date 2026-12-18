@@ -1,0 +1,74 @@
+{
+  "seed": 42,
+  "param_grid": {
+    "n_estimators": [
+      100,
+      200,
+      300
+    ],
+    "max_depth": [
+      6,
+      10,
+      null
+    ],
+    "min_samples_leaf": [
+      1,
+      5,
+      20
+    ]
+  },
+  "n_combinations": 27,
+  "best_params": {
+    "max_depth": null,
+    "min_samples_leaf": 1,
+    "n_estimators": 200
+  },
+  "search_seconds": 15.028839111328125,
+  "metrics": {
+    "accuracy": 0.91,
+    "precision": 0.5980392156862745,
+    "recall": 0.7625,
+    "f1": 0.6703296703296703,
+    "auc": 0.9397194602272727,
+    "cv_f1": 0.6595633953486428,
+    "cv_auc": 0.9428594580304737,
+    "confusion_matrix": [
+      [
+        1637,
+        123
+      ],
+      [
+        57,
+        183
+      ]
+    ]
+  },
+  "impurity_importance": {
+    "annual_income": 0.22877211641770803,
+    "overdue_count_6m": 0.12323198691676956,
+    "debt_ratio": 0.11679853438595159,
+    "debt_amount": 0.09059441362917284,
+    "income_level_Q1": 0.07985034690041345,
+    "income_per_card": 0.07867870223622421,
+    "has_overdue": 0.07418908986146663,
+    "spending_score": 0.04970476098506298,
+    "income_level_Q4": 0.04340574490791201,
+    "age": 0.04095248744504919,
+    "credit_card_count": 0.025263344760811202,
+    "income_level_Q2": 0.013228623770212545,
+    "income_level_Q3": 0.011732385433889464,
+    "age_group_50대": 0.00561878707570545,
+    "age_group_40대": 0.005276845169303434,
+    "age_group_30대": 0.004678917811021231,
+    "age_group_60대 이상": 0.004209464140972182,
+    "age_group_20대": 0.003813448152354018
+  },
+  "permutation_importance": {
+    "annual_income": 0.25750461647727274,
+    "overdue_count_6m": 0.11967838541666667,
+    "debt_ratio": 0.06593430397727268,
+    "credit_card_count": 0.0035049715909090786,
+    "age": 0.0017072679924242328,
+    "spending_score": -0.0008190104166666656
+  }
+}
